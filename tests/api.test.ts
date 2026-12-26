@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { MAX_IMAGE_BYTES } from '../shared/images';
 import type {
   ConversationDetail,
   ConversationSummary,
@@ -25,7 +26,7 @@ interface RecordedRequest {
 
 interface ChatRequestBody {
   model: string;
-  messages: Array<{ role: string; content: string }>;
+  messages: Array<{ role: string; content: string; images?: string[] }>;
   stream: boolean;
   think: boolean;
   options: { num_ctx: number; num_predict: number };
@@ -35,6 +36,19 @@ type ChatResponder = (request: RecordedRequest, response: ServerResponse) => voi
 
 const cleanups: Array<() => Promise<void>> = [];
 let harnessCounter = 0;
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const PNG_BASE64 = PNG_BYTES.toString('base64');
+
+function pngPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    mimeType: 'image/png',
+    data: PNG_BASE64,
+    width: 100,
+    height: 80,
+    name: 'pixel.png',
+    ...overrides,
+  };
+}
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) {
@@ -112,7 +126,13 @@ interface Harness {
   stopOllama: () => Promise<void>;
 }
 
-async function createHarness(options: { onChat?: ChatResponder; contextTokens?: number } = {}): Promise<Harness> {
+async function createHarness(
+  options: {
+    onChat?: ChatResponder;
+    contextTokens?: number;
+    onRestart?: () => void | Promise<void>;
+  } = {},
+): Promise<Harness> {
   harnessCounter += 1;
   const tempDir = mkdtempSync(path.join(os.tmpdir(), `ollama-chat-api-${harnessCounter}-`));
   const requests: RecordedRequest[] = [];
@@ -170,7 +190,10 @@ async function createHarness(options: { onChat?: ChatResponder; contextTokens?: 
     contextTokens: options.contextTokens ?? 4096,
     distDir: path.join(tempDir, 'no-dist'),
   };
-  const app = await buildApp({ config });
+  const app = await buildApp({
+    config,
+    ...(options.onRestart ? { onRestart: options.onRestart } : {}),
+  });
   await app.listen({ host: '127.0.0.1', port: 0 });
   const appPort = (app.server.address() as AddressInfo).port;
 
@@ -677,5 +700,161 @@ describe('context budget and request safety', () => {
     const missing = await fetch(`${harness.url}/api/conversations/not-a-real-id`);
     expect(missing.status).toBe(404);
     expect(((await missing.json()) as { error: { code: string } }).error.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('image messages', () => {
+  it('sends image bytes to Ollama and keeps them in history and regeneration', async () => {
+    const harness = await createHarness();
+    const conversation = await createConversation(harness);
+    const image = pngPayload({ width: 640, height: 480 });
+
+    const firstEvents = await collectStream(
+      await post(harness, `/api/conversations/${conversation.id}/messages`, {
+        content: '图里是什么？',
+        images: [image],
+      }),
+    );
+    expect(firstEvents.map((event) => event.type)).toEqual(['start', 'delta', 'delta', 'done']);
+    const start = firstEvents[0];
+    if (start?.type !== 'start') throw new Error('expected start event');
+    expect(start.userMessage.images).toHaveLength(1);
+    expect(start.userMessage.images[0]).toMatchObject({
+      mimeType: 'image/png',
+      data: PNG_BASE64,
+      width: 640,
+      height: 480,
+      name: 'pixel.png',
+    });
+    expect(start.userMessage.images[0]?.sizeBytes).toBe(PNG_BYTES.length);
+
+    let chatRequests = harness.requests.filter((request) => request.url === '/api/chat');
+    expect(chatRequests).toHaveLength(1);
+    let body = chatRequests[0]!.body as unknown as ChatRequestBody;
+    expect(body.messages).toEqual([
+      { role: 'user', content: '图里是什么？', images: [PNG_BASE64] },
+    ]);
+
+    const detail = await getDetail(harness, conversation.id);
+    expect(detail.messages[0]?.images).toHaveLength(1);
+    expect(detail.messages[1]?.images).toEqual([]);
+
+    await collectStream(
+      await post(harness, `/api/conversations/${conversation.id}/messages`, { content: '继续' }),
+    );
+    chatRequests = harness.requests.filter((request) => request.url === '/api/chat');
+    expect(chatRequests).toHaveLength(2);
+    body = chatRequests[1]!.body as unknown as ChatRequestBody;
+    expect(body.messages).toEqual([
+      { role: 'user', content: '图里是什么？', images: [PNG_BASE64] },
+      { role: 'assistant', content: '你好！' },
+      { role: 'user', content: '继续' },
+    ]);
+
+    await collectStream(
+      await post(harness, `/api/conversations/${conversation.id}/regenerate`, {}),
+    );
+    chatRequests = harness.requests.filter((request) => request.url === '/api/chat');
+    expect(chatRequests).toHaveLength(3);
+    body = chatRequests[2]!.body as unknown as ChatRequestBody;
+    expect(body.messages).toEqual([
+      { role: 'user', content: '图里是什么？', images: [PNG_BASE64] },
+      { role: 'assistant', content: '你好！' },
+      { role: 'user', content: '继续' },
+    ]);
+  });
+
+  it('accepts an image-only message and derives a readable title and preview', async () => {
+    const harness = await createHarness();
+    const conversation = await createConversation(harness);
+    const events = await collectStream(
+      await post(harness, `/api/conversations/${conversation.id}/messages`, {
+        content: '',
+        images: [pngPayload({ width: 12, height: 12 })],
+      }),
+    );
+    const start = events[0];
+    const done = events[events.length - 1];
+    if (start?.type !== 'start' || done?.type !== 'done') throw new Error('unexpected events');
+    expect(start.conversation.title).toBe('图片对话');
+    expect(start.userMessage.content).toBe('');
+    expect(start.userMessage.images).toHaveLength(1);
+    expect(start.conversation.preview).toBe('[图片]');
+    expect(done.conversation.preview).toBe('你好！');
+  });
+
+  it('rejects invalid or oversized image payloads before writing or calling Ollama', async () => {
+    const harness = await createHarness();
+    const conversation = await createConversation(harness);
+    const tooLargeData = 'A'.repeat(Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4);
+    const badCases: Array<Record<string, unknown>> = [
+      { content: '', images: [] },
+      { content: '图', images: [pngPayload({ mimeType: 'image/svg+xml' })] },
+      { content: '图', images: [pngPayload({ data: `data:image/png;base64,${PNG_BASE64}` })] },
+      { content: '图', images: [pngPayload({ data: 'not-base64!!!' })] },
+      { content: '图', images: [pngPayload({ mimeType: 'image/jpeg' })] },
+      { content: '图', images: [pngPayload({ width: 0 })] },
+      { content: '图', images: [pngPayload({ data: tooLargeData })] },
+      { content: '图', images: Array.from({ length: 5 }, () => pngPayload()) },
+    ];
+    for (const input of badCases) {
+      const response = await post(
+        harness,
+        `/api/conversations/${conversation.id}/messages`,
+        input,
+      );
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { error: { code: string } }).error.code).toBe(
+        'VALIDATION_ERROR',
+      );
+    }
+    const detail = await getDetail(harness, conversation.id);
+    expect(detail.messages).toHaveLength(0);
+    expect(harness.requests.filter((request) => request.url === '/api/chat')).toHaveLength(0);
+  });
+
+  it('counts image tokens against the context budget before writing', async () => {
+    const harness = await createHarness({ contextTokens: 1024 });
+    const conversation = await createConversation(harness);
+    const response = await post(
+      harness,
+      `/api/conversations/${conversation.id}/messages`,
+      { content: '图', images: [pngPayload({ width: 1000, height: 1000 })] },
+    );
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe(
+      'CONTEXT_OVERFLOW',
+    );
+    const detail = await getDetail(harness, conversation.id);
+    expect(detail.messages).toHaveLength(0);
+    expect(harness.requests.filter((request) => request.url === '/api/chat')).toHaveLength(0);
+  });
+});
+
+describe('service restart', () => {
+  it('waits for the response, schedules one restart and exposes a stable instance id', async () => {
+    let restarts = 0;
+    const harness = await createHarness({
+      onRestart: () => {
+        restarts += 1;
+      },
+    });
+    const firstStatus = (await (await fetch(`${harness.url}/api/status`)).json()) as StatusResponse;
+    const secondStatus = (await (await fetch(`${harness.url}/api/status`)).json()) as StatusResponse;
+    expect(firstStatus.instanceId).toBeTruthy();
+    expect(secondStatus.instanceId).toBe(firstStatus.instanceId);
+
+    const first = await post(harness, '/api/service/restart', {});
+    expect(first.status).toBe(202);
+    expect(await first.json()).toEqual({ ok: true, restarting: true });
+    await waitFor(async () => (restarts === 1 ? true : null));
+
+    const second = await post(harness, '/api/service/restart', {});
+    expect(second.status).toBe(202);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(restarts).toBe(1);
+
+    const getResponse = await fetch(`${harness.url}/api/service/restart`);
+    expect(getResponse.status).toBe(404);
   });
 });

@@ -18,6 +18,7 @@ import { ChatDatabase } from './db';
 import { AppError, isAppError } from './errors';
 import { parseMessageImages } from './images';
 import { OllamaClient, isAbortError, type FetchLike } from './ollama';
+import { restartChatService } from './restart';
 import {
   buildPrompt,
   outputBudgetFor,
@@ -29,6 +30,7 @@ import { collapseWhitespace, truncateChars } from './text';
 export interface BuildAppOptions {
   config: AppConfig;
   fetchImpl?: FetchLike;
+  onRestart?: () => void | Promise<void>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -161,6 +163,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const ollama = new OllamaClient(config.ollamaUrl, options.fetchImpl ?? globalThis.fetch);
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
   let activeGeneration: AbortController | null = null;
+  let restartScheduled = false;
 
   app.addHook('onClose', async () => {
     db.close();
@@ -237,6 +240,24 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   app.get('/api/status', async () => {
     return ollama.getStatus(config.contextTokens);
+  });
+
+  app.post('/api/service/restart', async (_request, reply) => {
+    if (!restartScheduled) {
+      restartScheduled = true;
+      reply.header('Connection', 'close');
+      reply.raw.once('finish', () => {
+        setTimeout(() => {
+          void Promise.resolve()
+            .then(() => (options.onRestart ?? restartChatService)())
+            .catch((error: unknown) => {
+              restartScheduled = false;
+              console.error('[ollama-chat] restart failed:', error);
+            });
+        }, 100);
+      });
+    }
+    return reply.code(202).send({ ok: true, restarting: true });
   });
 
   app.get('/api/conversations', async () => {

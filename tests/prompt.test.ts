@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../server/errors';
 import {
   buildPrompt,
+  estimateImageTokens,
   estimateMessageTokens,
   estimateTextTokens,
   outputBudgetFor,
@@ -24,6 +25,14 @@ describe('token estimation', () => {
   it('keeps a minimum output budget', () => {
     expect(outputBudgetFor(4096, 2500)).toBe(1532);
     expect(outputBudgetFor(1024, 660)).toBe(300);
+  });
+
+  it('estimates image tokens from pixel area with a safety margin', () => {
+    expect(estimateImageTokens({ width: 1440, height: 900 })).toBeGreaterThan(1296);
+    expect(estimateImageTokens({ width: 390, height: 844 })).toBeGreaterThan(348);
+    expect(estimateImageTokens({ width: 390, height: 844 })).toBeLessThan(
+      estimateImageTokens({ width: 1440, height: 900 }),
+    );
   });
 });
 
@@ -98,5 +107,51 @@ describe('buildPrompt', () => {
       4096,
     );
     expect(result.messages).toEqual([{ role: 'user', content: '一\n\n二' }]);
+  });
+
+  it('keeps image-only messages and merges their images across consecutive user entries', () => {
+    const image = (name: string) => ({
+      mimeType: 'image/png' as const,
+      data: `data-${name}`,
+      width: 10,
+      height: 10,
+      sizeBytes: 1,
+      name,
+    });
+    const withImage = buildPrompt(
+      [
+        { role: 'user', content: '', status: 'complete', images: [image('a')] },
+      ],
+      4096,
+    );
+    expect(withImage.messages).toEqual([
+      { role: 'user', content: '', images: [image('a')] },
+    ]);
+    expect(withImage.estimatedPromptTokens).toBeGreaterThan(estimateMessageTokens(''));
+
+    const merged = buildPrompt(
+      [
+        { role: 'user', content: '看这张', status: 'complete', images: [image('a')] },
+        { role: 'assistant', content: '', status: 'error' },
+        { role: 'user', content: '', status: 'complete', images: [image('b')] },
+      ],
+      4096,
+    );
+    expect(merged.messages).toEqual([
+      { role: 'user', content: '看这张', images: [image('a'), image('b')] },
+    ]);
+  });
+
+  it('rejects an image payload that exceeds the newest-turn budget', () => {
+    const huge = {
+      mimeType: 'image/png' as const,
+      data: 'AAAA',
+      width: 1000,
+      height: 1000,
+      sizeBytes: 3,
+    };
+    expect(() =>
+      buildPrompt([{ role: 'user', content: '图', status: 'complete', images: [huge] }], 1024),
+    ).toThrowError(/1024/);
   });
 });

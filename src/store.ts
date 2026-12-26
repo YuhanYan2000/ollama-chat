@@ -71,6 +71,7 @@ interface ChatState {
   streaming: boolean;
   stopping: boolean;
   composerError: string | null;
+  restarting: boolean;
   theme: Theme;
   palette: Palette;
   sidebarOpen: boolean;
@@ -104,6 +105,7 @@ export const chat = reactive<ChatState>({
   streaming: false,
   stopping: false,
   composerError: null,
+  restarting: false,
   theme: 'light',
   palette: 'blue',
   sidebarOpen: false,
@@ -227,6 +229,41 @@ export async function refreshConversations(): Promise<void> {
   } finally {
     chat.listLoading = false;
   }
+}
+
+export async function restartService(): Promise<void> {
+  if (chat.restarting) return;
+  const previousInstanceId = chat.status?.instanceId;
+  chat.restarting = true;
+  chat.composerError = null;
+  try {
+    await api.requestRestart();
+  } catch (error) {
+    chat.restarting = false;
+    if (api.isApiError(error) && error.status === 404) {
+      notify('当前服务还不支持一键重启，请关闭窗口后重新打开 Ollama-Chat.exe。', 'error');
+    } else {
+      notify(`重启服务失败：${friendlyError(error)}`, 'error');
+    }
+    return;
+  }
+
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    try {
+      const status = await api.getStatus({ signal: AbortSignal.timeout(1200) });
+      if (status.instanceId && status.instanceId !== previousInstanceId) {
+        window.location.reload();
+        return;
+      }
+    } catch {
+      // The old process is exiting or the successor is still booting.
+    }
+    await sleep(250);
+  }
+  chat.restarting = false;
+  await refreshStatus(true);
+  notify('服务没有在预期时间内恢复。请重新打开 Ollama-Chat.exe。', 'error');
 }
 
 export function isModelAvailable(name: string): boolean {

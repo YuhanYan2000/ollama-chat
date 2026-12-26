@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ApiError, ModelInfo, StatusResponse } from '../shared/types';
 import { AppError } from './errors';
 import type { PromptMessage } from './prompt';
@@ -44,6 +45,7 @@ export interface OllamaChatInput {
 
 export class OllamaClient {
   readonly baseUrl: string;
+  readonly instanceId = randomUUID();
   private readonly fetchImpl: FetchLike;
 
   constructor(baseUrl: string, fetchImpl: FetchLike = globalThis.fetch) {
@@ -76,6 +78,7 @@ export class OllamaClient {
         models,
         preferredModel,
         contextTokens,
+        instanceId: this.instanceId,
       };
     } catch {
       return {
@@ -84,6 +87,7 @@ export class OllamaClient {
         models: [],
         preferredModel: null,
         contextTokens,
+        instanceId: this.instanceId,
         error: {
           code: 'OLLAMA_OFFLINE',
           message: '无法连接本地 Ollama，请确认它已启动。',

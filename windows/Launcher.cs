@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Ollama Chat")]
 [assembly: System.Reflection.AssemblyProduct("本地对话")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 
 internal static class Launcher
 {
@@ -19,16 +19,29 @@ internal static class Launcher
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Project = Path.Combine(Root, "ollama-chat");
 
+    static void Log(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(Root, "cache"));
+            File.AppendAllText(Path.Combine(Root, "cache", "ollama-chat-launcher.log"),
+                DateTime.Now.ToString("o") + " pid=" + Process.GetCurrentProcess().Id + " " + message + Environment.NewLine);
+        }
+        catch { /* Diagnostics must never block launching. */ }
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
         bool check = Array.IndexOf(args, "--check") >= 0;
+        Log("start check=" + check);
         try
         {
             using (var gate = new Mutex(false, @"Local\LLM.OllamaChat.Start.3210"))
             {
-                try { if (!gate.WaitOne(0)) return 0; }
+                try { if (!gate.WaitOne(0)) { Log("mutex busy, exiting"); return 0; } }
                 catch (AbandonedMutexException) { /* The previous launcher already exited. */ }
+                Log("mutex acquired");
                 try
                 {
                     string browser = ResolveBrowser();
@@ -53,6 +66,7 @@ internal static class Launcher
                                 throw new Exception("界面构建失败，请在 ollama-chat 目录中检查 pnpm build 的输出。");
                         }
                     }
+                    Log("dependencies ok; starting/checking services");
                     var ollama = Background(engine, "serve", Root);
                     ollama.EnvironmentVariables["OLLAMA_MODELS"] = Path.Combine(Root, "models", "ollama");
                     ollama.EnvironmentVariables["OLLAMA_HOST"] = "127.0.0.1:11434";
@@ -65,8 +79,11 @@ internal static class Launcher
                     chat.EnvironmentVariables["OLLAMA_CHAT_OLLAMA_URL"] = EngineUrl;
                     chat.EnvironmentVariables["OLLAMA_CHAT_DATA_DIR"] = Path.Combine(Project, "data");
                     Ensure(ollama, 11434, "Ollama", EngineUrl + "/api/version", "version");
+                    Log("ollama ready");
                     Ensure(chat, 3210, "聊天服务", ChatUrl + "api/status", "ollamaReachable");
+                    Log("chat ready; opening window");
                     OpenWindow(browser);
+                    Log("window requested");
                 }
                 finally { gate.ReleaseMutex(); }
             }
@@ -74,6 +91,7 @@ internal static class Launcher
         }
         catch (Exception error)
         {
+            Log("ERROR " + error.GetType().Name + ": " + error.Message);
             if (!check) MessageBox.Show(error.Message, "本地对话 · 启动失败",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;

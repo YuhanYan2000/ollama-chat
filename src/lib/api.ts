@@ -66,8 +66,16 @@ async function requestJson<T>(input: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function getStatus(): Promise<StatusResponse> {
-  return requestJson<StatusResponse>('/api/status');
+export function getStatus(options: { signal?: AbortSignal } = {}): Promise<StatusResponse> {
+  return requestJson<StatusResponse>('/api/status', options.signal ? { signal: options.signal } : undefined);
+}
+
+export async function requestRestart(): Promise<void> {
+  await requestJson<{ ok: boolean; restarting: boolean }>('/api/service/restart', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: '{}',
+  });
 }
 
 export async function listConversations(): Promise<ConversationSummary[]> {

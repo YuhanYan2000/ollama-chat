@@ -80,6 +80,35 @@
   letter-spacing: 0.02em;
 }
 
+[data-design="relay"] .service-restart-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-component-ghost-button-radius);
+  background: transparent;
+  color: var(--muted);
+  transition: background var(--r-motion-fast) var(--r-motion-ease), color var(--r-motion-fast) var(--r-motion-ease);
+}
+
+[data-design="relay"] .service-restart-button:hover:not(:disabled) {
+  background: var(--r-color-hover);
+  color: var(--ink);
+}
+
+[data-design="relay"] .service-restart-button:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
+[data-design="relay"] .service-restart-button.is-restarting svg {
+  animation: spin 0.85s linear infinite;
+}
+
 [data-design="relay"] .new-chat {
   gap: 10px;
   justify-content: flex-start;

@@ -72,6 +72,8 @@ export interface ApiError {
 }
 
 export interface StatusResponse {
+  /** Changes whenever the local chat service process restarts. */
+  instanceId: string;
   ollamaReachable: boolean;
   ollamaVersion: string | null;
   models: ModelInfo[];

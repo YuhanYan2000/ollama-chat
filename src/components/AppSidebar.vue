@@ -32,6 +32,11 @@ const serverTitle = computed(() => {
   }
   return online.value ? 'Ollama 已连接 · 点击刷新' : 'Ollama 未连接 · 点击重试';
 });
+const restartTitle = computed(() => {
+  if (state.restarting) return '正在重启服务…';
+  if (state.streaming) return '重启服务（会中断正在生成的回复）';
+  return '重启服务';
+});
 
 watch(
   () => [state.editingId, state.editSource] as const,
@@ -62,6 +67,10 @@ function isGenerating(item: ConversationSummary): boolean {
 function refresh(): void {
   void store.refreshStatus(false);
 }
+
+function restartService(): void {
+  void store.restartService();
+}
 </script>
 
 <template>
@@ -69,6 +78,27 @@ function refresh(): void {
     <div class="brand">
       <RelayFox class="brand-fox" />
       <div class="brand-name">本地对话</div>
+      <button
+        class="service-restart-button"
+        :class="{ 'is-restarting': state.restarting }"
+        type="button"
+        :disabled="state.restarting"
+        :aria-label="state.restarting ? '正在重启服务' : '重启服务'"
+        :aria-busy="state.restarting ? 'true' : 'false'"
+        :title="restartTitle"
+        @click="restartService()"
+      >
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+          <path
+            d="M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <button
