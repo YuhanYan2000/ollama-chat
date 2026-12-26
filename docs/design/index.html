@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN" data-design="relay" data-theme="dark" data-palette="ember">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay · 本地对话设计预览</title>
+  <link rel="stylesheet" href="relay.css">
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="system.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <aside id="rail">
+    <div class="identity"><span data-icon="fox"></span>本地对话<button data-icon="panel" aria-label="收起侧栏" id="hide"></button></div>
+    <button id="new"><span data-icon="new"></span>新建对话<kbd>Ctrl K</kbd></button>
+    <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索对话" aria-label="搜索示例对话"></label>
+    <nav aria-label="示例对话"></nav>
+    <footer><span data-icon="server"></span><div>Ollama <small>127.0.0.1:11434</small></div><span class="online">本地</span></footer>
+  </aside>
+  <button id="cover" aria-label="关闭侧栏"></button>
+  <main>
+    <header>
+      <button data-icon="panel" aria-label="显示侧栏" id="show"></button>
+      <span class="crumb">对话</span><span class="slash">/</span><h1></h1>
+      <div id="palettes" role="group" aria-label="强调色"></div>
+      <button id="theme" aria-label="切换明暗"></button>
+      <button id="inspect" title="查看设计变量"><span data-icon="braces"></span><span>Tokens</span></button>
+    </header>
+    <div id="stream"><article></article></div>
+    <section class="draft">
+      <form>
+        <div class="entry"><span data-icon="prompt"></span><textarea rows="1" aria-label="预览输入框" placeholder="输入消息，或按 / 查看示例指令…"></textarea></div>
+        <div class="bar">
+          <button id="model" type="button" aria-haspopup="dialog"><span data-icon="cube"></span><span id="modelName">Qwen4-35B-A3B</span><span data-icon="down"></span></button>
+          <span class="keys"><kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
+          <button id="send" aria-label="预览用户消息" title="预览用户消息" data-icon="up"></button>
+        </div>
+      </form>
+      <div class="foot">设计预览 · 示例对话仅在当前页面展示</div>
+    </section>
+  </main>
+  <dialog id="options"><div class="dialogHead"><strong>选择示例模型</strong><button data-icon="close" aria-label="关闭"></button></div><div class="items"></div></dialog>
+  <dialog id="spec">
+    <div class="dialogHead"><strong>Relay <span>/</span> Design Tokens</strong><button data-icon="close" aria-label="关闭"></button></div>
+    <div class="filters"><label class="search"><span data-icon="search"></span><input type="search" id="filter" placeholder="搜索名称、CSS 变量或色值" aria-label="查找变量"></label>
+      <select id="group" aria-label="变量分类">
+        <option value="">全部</option><option value="base">基础色</option><option value="color">语义色</option><option value="type">排版</option><option value="component">组件</option><option value="layout">布局</option><option value="motion">动效</option><option value="elevation">阴影</option>
+      </select>
+    </div>
+    <div id="count"></div><div id="rows"></div>
+    <div class="exports"><button id="json">导出 JSON</button><button id="css">导出 CSS</button></div>
+  </dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
+</html>

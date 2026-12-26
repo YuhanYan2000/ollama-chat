@@ -1,0 +1,86 @@
+/* Optional Vue skin. Load after src/styles/main.css. */
+@import "./relay.css";
+
+:root[data-design="relay"] {
+  color-scheme:dark;
+  --wash:transparent;
+  --user-border:var(--r-component-user-stripe);
+}
+:root[data-design="relay"][data-theme="light"] { color-scheme:light }
+
+:root[data-design="relay"] .main { background:var(--bg) }
+[data-design="relay"] .sidebar { background:var(--sidebar); padding:var(--r-space-16) var(--r-space-14) var(--r-space-12) }
+[data-design="relay"] .brand-name { font-size:var(--r-type-heading-size); letter-spacing:0 }
+[data-design="relay"] .brand-mark,
+[data-design="relay"] .assistant-avatar,
+[data-design="relay"] .empty-mark,
+[data-design="relay"] .model-sigil {
+  color:var(--accent);
+  background:transparent;
+  box-shadow:none;
+  border:none;
+}
+[data-design="relay"] .brand-mark { width:var(--r-icon-28); height:var(--r-icon-28) }
+[data-design="relay"] .brand-kicker { font:var(--r-size-11) var(--font-mono); letter-spacing:.04em }
+[data-design="relay"] .new-chat {
+  background:var(--surface);
+  border-color:var(--line-strong);
+  box-shadow:var(--shadow-soft);
+  color:var(--ink);
+  height:var(--r-component-history-height);
+  border-radius:var(--r-component-history-radius);
+  justify-content:flex-start;
+  padding:0 var(--r-space-12);
+}
+[data-design="relay"] .new-chat:hover:not(:disabled) { background:var(--surface-hover); transform:none }
+[data-design="relay"] .conv-row { border-radius:var(--r-component-history-radius) }
+[data-design="relay"] .conv-row.active { background:var(--r-component-history-current); box-shadow:none; border-color:transparent }
+[data-design="relay"] .chat-header { background:var(--bg); border-color:var(--line); min-height:var(--r-layout-header) }
+[data-design="relay"] .header-title-text,
+[data-design="relay"] .title-input { font:600 var(--r-size-15)/1.5 var(--font-ui); letter-spacing:0 }
+[data-design="relay"] .status-pill,
+[data-design="relay"] .model-button { border-radius:var(--r-radius-6); box-shadow:none; background:var(--surface-2); border-color:var(--line) }
+[data-design="relay"] .empty-title { font-size:var(--r-type-title-size); line-height:var(--r-type-title-leading); letter-spacing:var(--r-type-title-tracking) }
+[data-design="relay"] .prompt-card { border-radius:var(--r-radius-8); box-shadow:none; background:var(--surface) }
+[data-design="relay"] .prompt-text { font:var(--r-size-15)/1.6 var(--font-ui) }
+[data-design="relay"] .composer-inner { max-width:var(--r-layout-thread) }
+[data-design="relay"] .thread { max-width:var(--r-layout-thread); gap:var(--r-space-28); padding-inline:0 }
+[data-design="relay"] .message.user { padding-left:0; justify-content:flex-start }
+[data-design="relay"] .user-bubble {
+  width:100%;
+  max-width:none;
+  font-size:var(--r-type-body-size);
+  padding:var(--r-space-12) var(--r-space-16);
+  border:0;
+  border-left:var(--r-stroke-3) solid var(--user-border);
+  border-radius:var(--r-component-user-radius);
+  background:var(--r-component-user-bg);
+}
+[data-design="relay"] .message.assistant { grid-template-columns:var(--r-icon-24) minmax(0,1fr); gap:var(--r-component-answer-gap) }
+[data-design="relay"] .assistant-avatar { width:var(--r-icon-24); height:var(--r-icon-24) }
+[data-design="relay"] .assistant-name { font-size:var(--r-size-14); letter-spacing:0 }
+[data-design="relay"] .assistant-model { font-size:var(--r-type-meta-size) }
+[data-design="relay"] .markdown { font-size:var(--r-type-body-size); line-height:var(--r-type-body-leading) }
+[data-design="relay"] .code-block { border-radius:var(--r-component-code-radius); box-shadow:none }
+[data-design="relay"] .code-lang,
+[data-design="relay"] .code-copy { color:var(--muted); font-size:var(--r-size-12); background:transparent; border:0; text-transform:none; letter-spacing:0 }
+[data-design="relay"] .code-copy:hover { background:var(--surface-hover); color:var(--ink) }
+[data-design="relay"] .code-block code.hljs { font-size:var(--r-type-code-size); line-height:var(--r-type-code-leading) }
+[data-design="relay"] .hljs :is(.hljs-keyword,.hljs-selector-tag,.hljs-meta) { color:var(--r-color-keyword) }
+[data-design="relay"] .hljs :is(.hljs-string,.hljs-regexp,.hljs-addition) { color:var(--r-color-string) }
+[data-design="relay"] .hljs :is(.hljs-title,.hljs-built_in,.hljs-attr) { color:var(--r-color-function) }
+[data-design="relay"] .hljs :is(.hljs-number,.hljs-literal) { color:var(--r-color-number) }
+[data-design="relay"] .hljs :is(.hljs-comment,.hljs-quote) { color:var(--r-color-comment) }
+[data-design="relay"] .hljs :is(.hljs-type,.hljs-variable,.hljs-params) { color:var(--r-color-type) }
+[data-design="relay"] .hljs :is(.hljs-operator,.hljs-deletion) { color:var(--r-color-operator) }
+[data-design="relay"] .hljs :is(.hljs-punctuation,.hljs-tag,.hljs-property) { color:var(--code-text) }
+[data-design="relay"] .composer { border-radius:var(--r-component-composer-radius); box-shadow:var(--r-component-composer-elevation) }
+[data-design="relay"] .composer:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--ring) }
+[data-design="relay"] .send-button { border-radius:var(--r-component-primary-button-radius); box-shadow:none }
+[data-design="relay"] .dialog-panel { border-radius:var(--r-component-dialog-radius) }
+@media (max-width:760px) {
+  [data-design="relay"] .message.assistant { display:block }
+  [data-design="relay"] .assistant-avatar { display:none }
+  [data-design="relay"] .chat-header { min-height:var(--r-control-48) }
+  [data-design="relay"] .empty-title { font-size:var(--r-size-24) }
+}
